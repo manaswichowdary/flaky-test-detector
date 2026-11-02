@@ -10,7 +10,7 @@ from sqlalchemy.engine import Engine
 
 from . import db
 from .config import Settings
-from .github_api import GitHubClient, parse_time
+from .github_api import GitHubClient, GitHubError, parse_time
 from .scorer import FailureVerdict, classify_run_failures
 
 COMMENT_MARKER = "<!-- flakydetect:pr-comment -->"
@@ -93,7 +93,7 @@ def _find_comment(client: GitHubClient, repo: str, pr: int) -> dict | None:
 
 
 def _sync_issue_states(engine: Engine, client: GitHubClient, repo: str) -> dict[int, dict]:
-    """Return open quarantine issues by test_pk; forget ones that were closed (= fixed)."""
+    """Return open quarantine issues by test_pk; forget ones that were closed (= fixed) or deleted."""
     with engine.connect() as conn:
         rows = conn.execute(
             select(db.quarantine_issues).join(db.tests)
@@ -101,7 +101,12 @@ def _sync_issue_states(engine: Engine, client: GitHubClient, repo: str) -> dict[
         ).mappings().all()
     open_rows = {}
     for row in rows:
-        state = client.get_issue(repo, row["issue_number"]).get("state", "open")
+        try:
+            state = client.get_issue(repo, row["issue_number"]).get("state", "open")
+        except GitHubError as err:
+            if err.status not in (404, 410):
+                raise
+            state = "closed"  # the issue was deleted (or the repo recreated); open a new one if needed
         if state == "open":
             open_rows[row["test_pk"]] = dict(row)
         else:

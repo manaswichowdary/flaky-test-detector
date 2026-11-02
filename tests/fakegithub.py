@@ -2,6 +2,8 @@
 
 import itertools
 
+from flakydetect.github_api import GitHubError
+
 
 class FakeGitHub:
     def __init__(self):
@@ -32,7 +34,10 @@ class FakeGitHub:
         return [i for i in self.issues if labels in i["labels"] and i["state"] == state]
 
     def get_issue(self, repo, number):
-        return next(i for i in self.issues if i["number"] == number)
+        for issue in self.issues:
+            if issue["number"] == number:
+                return issue
+        raise GitHubError(404, "Not Found")
 
     def create_issue(self, repo, title, body, labels):
         self.calls.append("create_issue")

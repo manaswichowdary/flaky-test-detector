@@ -81,6 +81,15 @@ def test_closed_issue_is_forgotten_and_reopened_if_still_flaky(engine, settings)
     assert out.issues_opened == ["m::test_flaky"] and len(gh.issues) == 2
 
 
+def test_deleted_issue_is_forgotten_and_reopened_if_still_flaky(engine, settings):
+    gh = FakeGitHub()
+    seed(engine, settings)
+    notify(engine, gh, settings, "o/r", "s1", pr_number=None)
+    gh.issues.clear()  # issue deleted, or the repo was recreated
+    out = notify(engine, gh, settings, "o/r", "s1", pr_number=None)
+    assert out.issues_opened == ["m::test_flaky"] and len(gh.issues) == 1
+
+
 def test_warn_mode_never_opens_issues(engine, tmp_path):
     settings = Settings(mode="warn", quarantine_file=str(tmp_path / "q.txt"))
     gh = FakeGitHub()
