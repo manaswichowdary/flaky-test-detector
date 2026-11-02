@@ -1,5 +1,9 @@
 # Flaky Test Detector
 
+[![CI](https://github.com/manaswichowdary/flaky-test-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/manaswichowdary/flaky-test-detector/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Postgres](https://img.shields.io/badge/database-PostgreSQL-336791)
+
 ![Flakiest tests report](docs/images/report.png)
 
 **[View the live report](https://manaswichowdary.github.io/flaky-test-detector/)**
@@ -61,7 +65,7 @@ How to read these numbers:
   finished, every failure in it was already explained as flaky: the same test had passed
   on the same commit, or had earlier flaky evidence. The PR comment says so, and the
   `fail-on-real-failures` gate stays green, so nobody needs to click "Re-run".
-- **Sample size:** 18 demo workflow runs is a small sample. These results show the
+- **Sample size:** 28 demo workflow runs is a small sample. These results show the
   pipeline working end to end, not a benchmark.
 - **Refreshing:** every nightly run posts fresh numbers as annotations on its
   "Measure README metrics" step. To update the README, save that JSON as
@@ -96,16 +100,34 @@ already removes the rerun reflex. The demo workflow adds the opt-in
 The other two decisions are configurable too and are explained under
 [Configuration](#configuration).
 
+## Features
+
+- Records every test result from every CI run, with support for pytest, Maven Surefire and Gradle JUnit XML
+- Flags a test as flaky from real evidence: a pass and a fail on the same commit, or a pass on rerun
+- One PR comment per pull request, updated in place, that says which failures are probably flaky
+- Opens one quarantine issue per flaky test with the evidence, and can optionally mark the test `xfail`
+- Tracks tests that were renamed or moved, so they keep their history
+- Optional gate that blocks the PR only on failures that are not explained as flaky
+- Nightly HTML report of the flakiest tests, published to GitHub Pages
+- Imports past results from public repos to test the scorer at scale (over 100,000 results so far)
+
+## Tech stack
+
+Python, SQLAlchemy, PostgreSQL (Supabase), GitHub Actions (composite action), GitHub REST API, Jinja2, pytest
+
 ## How it works
 
+```mermaid
+flowchart LR
+    CI["CI run finishes"] --> UP["Action uploads<br/>JUnit XML"]
+    UP --> COL["Collector<br/>one row per test per run"]
+    COL --> DB[("PostgreSQL")]
+    DB --> SC["Scorer<br/>updates every test"]
+    SC --> NO["Notifier"]
+    NO --> PR["PR comment"]
+    NO --> IS["Quarantine issue"]
+    DB --> RE["Nightly HTML report<br/>GitHub Pages"]
 ```
-CI run finishes ─► Action uploads JUnit XML ─► collector stores one row per test per run
-                                                     │
-          PR comment / quarantine issue ◄── notify ◄─┴─► scorer updates every test
-                                                     │
-                     nightly HTML report ◄───────────┘
-```
-
 - **Collector** ([`collector.py`](src/flakydetect/collector.py)): parses JUnit XML (pytest,
   Maven Surefire including `flakyFailure`/`rerunFailure`, Gradle) and stores one row per
   test per run in Postgres. It is idempotent per run and attempt, and safe when parallel
@@ -133,7 +155,7 @@ Tables are created on first use. The free tier is 500 MB; the history import sto
 
 ### 2. Add the secret
 
-**Settings → Secrets and variables → Actions → New repository secret**, named
+**Settings > Secrets and variables > Actions > New repository secret**, named
 `FLAKY_DATABASE_URL`. The Action refuses to run without it; it never falls back to a
 throwaway SQLite file in CI. `GITHUB_TOKEN` is provided by Actions; no other token is
 needed.
@@ -183,7 +205,7 @@ quarantine in `auto` mode. It's optional; any JUnit XML works.
 
 ### 4. Nightly report (optional)
 
-Enable **Settings → Pages → Source: GitHub Actions**. This repo's report is live at
+Enable **Settings > Pages > Source: GitHub Actions**. This repo's report is live at
 <https://manaswichowdary.github.io/flaky-test-detector/>.
 [`nightly.yml`](.github/workflows/nightly.yml) rescores every repo and publishes the report
 from `main` each night. It also keeps the report as a workflow artifact.
