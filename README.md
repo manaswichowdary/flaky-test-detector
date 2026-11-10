@@ -251,6 +251,11 @@ The demo shuffles test order on every run (`DEMO_SEED` reproduces one).
 the fixed tests never fail and score 0, and all 6 planted tests are flagged with no false
 alarms.
 
+## What I would do next
+
+- Read more test result formats. Today it reads JUnit XML (pytest, Maven Surefire, Gradle), so a project that only writes another format cannot use it yet.
+- Run it on more public repositories to see whether the zero false alarms result holds at a larger scale. The imported history comes from two repositories (apache/druid and home-assistant/core), and both were sampled.
+
 ## Development
 
 ```bash
